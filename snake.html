@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snake — built from one prompt</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    background: #050805;
+    color: #e8ffe8;
+    font-family: 'DejaVu Sans', 'Liberation Sans', Arial, sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 100vh; overflow: hidden;
+  }
+  h1 {
+    font-size: 84px; letter-spacing: 14px; color: #39ff14;
+    text-shadow: 0 0 24px rgba(57,255,20,.55);
+    margin-bottom: 10px; font-weight: 700;
+  }
+  .sub { font-size: 26px; color: #8fae8f; margin-bottom: 28px; letter-spacing: 2px; }
+  #hud {
+    width: 720px; max-width: 92vw;
+    display: flex; justify-content: space-between; align-items: baseline;
+    margin-bottom: 14px;
+  }
+  #score { font-size: 56px; font-weight: 700; color: #39ff14; }
+  #score span { font-size: 26px; color: #8fae8f; letter-spacing: 2px; }
+  #speed { font-size: 30px; color: #ffd23e; }
+  #wrap { position: relative; }
+  canvas {
+    display: block; width: 720px; height: 720px; max-width: 92vw; max-height: 62vh;
+    background: #0a120a; border: 3px solid #1d3a1d; border-radius: 12px;
+    box-shadow: 0 0 40px rgba(57,255,20,.15);
+  }
+  #overlay {
+    position: absolute; inset: 0; display: none;
+    flex-direction: column; align-items: center; justify-content: center;
+    background: rgba(5,8,5,.82); border-radius: 12px; text-align: center;
+  }
+  #overlay .big { font-size: 64px; font-weight: 700; color: #ff2d55; margin-bottom: 12px; }
+  #overlay .small { font-size: 30px; color: #e8ffe8; }
+  #overlay .key {
+    display: inline-block; margin-top: 22px; font-size: 30px; color: #050805;
+    background: #39ff14; border-radius: 10px; padding: 10px 26px; font-weight: 700;
+  }
+  .hint { margin-top: 22px; font-size: 26px; color: #8fae8f; letter-spacing: 1px; }
+</style>
+</head>
+<body>
+  <h1>SNAKE</h1>
+  <div class="sub">built from one prompt by an AI agent</div>
+  <div id="hud">
+    <div id="score"><span>SCORE&nbsp;</span>0</div>
+    <div id="speed">SPEED ×1.0</div>
+  </div>
+  <div id="wrap">
+    <canvas id="game" width="480" height="480"></canvas>
+    <div id="overlay">
+      <div class="big">GAME OVER</div>
+      <div class="small">You hit the wall — or yourself.</div>
+      <div class="key">Press R to restart</div>
+    </div>
+  </div>
+  <div class="hint">Arrow keys / WASD to move &nbsp;·&nbsp; R to restart</div>
+
+<script>
+(function () {
+  'use strict';
+  var COLS = 24, ROWS = 24, CELL = 20;
+  var canvas = document.getElementById('game');
+  var ctx = canvas.getContext('2d');
+  var scoreEl = document.getElementById('score');
+  var speedEl = document.getElementById('speed');
+  var overlay = document.getElementById('overlay');
+
+  var snake, dir, nextDir, food, score, timer, over, tickMs;
+
+  function reset() {
+    snake = [{ x: 11, y: 12 }, { x: 10, y: 12 }, { x: 9, y: 12 }];
+    dir = { x: 1, y: 0 };
+    nextDir = dir;
+    score = 0;
+    over = false;
+    tickMs = 140;
+    overlay.style.display = 'none';
+    placeFood();
+    updateHud();
+    clearInterval(timer);
+    timer = setInterval(step, tickMs);
+  }
+
+  function placeFood() {
+    var p, onSnake;
+    do {
+      p = { x: Math.floor(Math.random() * COLS), y: Math.floor(Math.random() * ROWS) };
+      onSnake = snake.some(function (s) { return s.x === p.x && s.y === p.y; });
+    } while (onSnake);
+    food = p;
+  }
+
+  function updateHud() {
+    scoreEl.innerHTML = '<span>SCORE&nbsp;</span>' + score;
+    speedEl.textContent = 'SPEED ×' + (140 / tickMs).toFixed(1);
+  }
+
+  function step() {
+    if (over) return;
+    dir = nextDir;
+    var head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+
+    // Wall collision = game over.
+    if (head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS) return gameOver();
+    // Self collision = game over.
+    for (var i = 0; i < snake.length; i++) {
+      if (snake[i].x === head.x && snake[i].y === head.y) return gameOver();
+    }
+
+    snake.unshift(head);
+    if (head.x === food.x && head.y === food.y) {
+      score += 1;
+      // Speed increases as you eat.
+      tickMs = Math.max(60, tickMs - 4);
+      clearInterval(timer);
+      timer = setInterval(step, tickMs);
+      updateHud();
+      placeFood();
+    } else {
+      snake.pop();
+    }
+    draw();
+  }
+
+  function gameOver() {
+    over = true;
+    clearInterval(timer);
+    overlay.style.display = 'flex';
+    draw();
+  }
+
+  function draw() {
+    ctx.fillStyle = '#0a120a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // Faint grid.
+    ctx.strokeStyle = 'rgba(57,255,20,0.06)';
+    ctx.lineWidth = 1;
+    for (var g = 1; g < COLS; g++) {
+      ctx.beginPath(); ctx.moveTo(g * CELL, 0); ctx.lineTo(g * CELL, canvas.height); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, g * CELL); ctx.lineTo(canvas.width, g * CELL); ctx.stroke();
+    }
+    // Food.
+    ctx.fillStyle = '#ff2d55';
+    ctx.shadowColor = '#ff2d55'; ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.arc(food.x * CELL + CELL / 2, food.y * CELL + CELL / 2, CELL / 2 - 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    // Snake: neon green, glowing head.
+    snake.forEach(function (s, i) {
+      ctx.fillStyle = i === 0 ? '#a4ff7a' : '#39ff14';
+      ctx.shadowColor = '#39ff14'; ctx.shadowBlur = i === 0 ? 16 : 8;
+      var pad = i === 0 ? 1 : 2;
+      ctx.fillRect(s.x * CELL + pad, s.y * CELL + pad, CELL - pad * 2, CELL - pad * 2);
+    });
+    ctx.shadowBlur = 0;
+  }
+
+  var KEYS = {
+    ArrowUp: { x: 0, y: -1 }, KeyW: { x: 0, y: -1 },
+    ArrowDown: { x: 0, y: 1 }, KeyS: { x: 0, y: 1 },
+    ArrowLeft: { x: -1, y: 0 }, KeyA: { x: -1, y: 0 },
+    ArrowRight: { x: 1, y: 0 }, KeyD: { x: 1, y: 0 }
+  };
+
+  document.addEventListener('keydown', function (e) {
+    if (e.code === 'KeyR' && over) { reset(); return; }
+    var d = KEYS[e.code];
+    if (!d) return;
+    e.preventDefault();
+    // No 180-degree turns.
+    if (d.x === -dir.x && d.y === -dir.y) return;
+    nextDir = d;
+  });
+
+  // Read-only state handle, used by the recording driver to steer with real key events.
+  window.__snake = {
+    state: function () {
+      return {
+        head: { x: snake[0].x, y: snake[0].y },
+        dir: { x: dir.x, y: dir.y },
+        food: { x: food.x, y: food.y },
+        score: score, over: over
+      };
+    }
+  };
+
+  reset();
+})();
+</script>
+</body>
+</html>
